@@ -3,7 +3,7 @@
 Reads the US ticker list, then asks Finnhub (free plan, ~55 calls/min) for each liquid mid/large cap:
 same-day quote, basic financial metrics and the last earnings surprises; plus the earnings calendar.
 Writes JSON under data/. Needs the FINNHUB_KEY environment variable (a GitHub Actions secret)."""
-import json, os, re, sys, time, urllib.request, urllib.error, urllib.parse
+import gzip, json, os, re, sys, time, urllib.request, urllib.error, urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
 KEY = os.environ.get("FINNHUB_KEY", "").strip()
@@ -45,6 +45,11 @@ def fh(path, **q):
 
 def universe():
     out = {}
+    if os.path.exists("data/screener.json.gz"):          # our own Nasdaq pull (nasdaq.py)
+        for s, r in json.load(gzip.open("data/screener.json.gz"))["items"].items():
+            if "^" in s or "/" in s or JUNK.search(r[6]): continue
+            if (r[3] or 0) >= MIN_CAP and r[0] >= MIN_PRICE: out[s] = r[3]
+        if len(out) > 1000: return [s for s, _ in sorted(out.items(), key=lambda kv: -kv[1])]
     for ex in ("nasdaq", "nyse", "amex"):
         code, rows = http(LIST.format(ex=ex))
         for r in rows or []:
@@ -83,7 +88,9 @@ def main():
         dump("data/quotes.json", {"date": today, "items": quotes}); dump(f"data/history/quotes-{today}.json", {"date": today, "items": quotes})
     if fund:
         dump("data/fundamentals.json", {"date": today, "items": fund})
-        if date.fromisoformat(today).weekday() == 0: dump(f"data/history/fundamentals-{today}.json", {"date": today, "items": fund})
+        y, w, _ = date.fromisoformat(today).isocalendar()      # one snapshot per ISO week, whatever day the run lands on
+        have = {date.fromisoformat(f[13:23]).isocalendar()[:2] for f in os.listdir("data/history") if f.startswith("fundamentals-")}
+        if (y, w) not in have: dump(f"data/history/fundamentals-{today}.json", {"date": today, "items": fund})
     if cal: dump("data/calendar.json", {"date": today, "items": cal})
     status = {"date": today, "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"), "minutes": round((time.time() - t0) / 60, 1),
               "symbols": len(syms), "quotes": len(quotes), "fundamentals": len(fund), "with_metrics": sum(1 for v in fund.values() if "m" in v),

@@ -1,0 +1,40 @@
+name: Fiyat ve hacim
+
+on:
+  schedule:
+    - cron: "25 5 * * 2-6"   # gece isi gecikirse yedek
+  push:
+    paths:
+      - "nasdaq.py"
+      - ".github/workflows/fiyat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fiyat
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Nasdaq taramasi
+        env:
+          FINNHUB_KEY: ${{ secrets.FINNHUB_KEY }}
+          ALLOW_INTRADAY: ""
+        run: python nasdaq.py
+      - name: Depoya yaz
+        run: |
+          git config user.name "hisse-veri-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A data
+          git diff --cached --quiet && exit 0
+          git commit -m "fiyat ve hacim $(date -u +%F)"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done
