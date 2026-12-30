@@ -81,7 +81,7 @@ def caps(G):
                 a=nxt[1]['shall'].get(o['per']); b=o['shall'].get(o['per'])
                 if a and b:
                     r=a/b
-                    if r>1.2 or r<.83: F*=r
+                    if (r>1.2 or r<.83) and 1/60<r<60: F*=r      # beyond that it is a units error in one filing
             tt=min(idx.searchsorted(pd.Timestamp(f'{y}-04-01')),T-1); px=FF[tt,i]
             if np.isfinite(sh) and np.isfinite(px):
                 base=px*sh*F*g; dv=nxt[1]['div'] if nxt and nxt[0]==y+1 and np.isfinite(nxt[1]['div']) else (o['div']*.65 if y==2026 and np.isfinite(o['div']) else (o['div'] if np.isfinite(o['div']) else 0))
